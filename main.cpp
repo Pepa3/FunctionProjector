@@ -1,15 +1,13 @@
-#define SOL_ALL_SAFETIES_ON 1
-#include <sol/sol.hpp>
 #include <SFML/Graphics.hpp>
 #include <iostream>
 #include <fstream>
 #include <chrono>
+#include <Lepton.h>
 /*
 * TODO: show mouse intersections with curves
 */
-sol::state lua;
-std::vector<std::function<double(double)>> f;
-std::vector<std::function<double(double,double)>> f2;
+std::vector<Lepton::CompiledExpression> f;
+std::vector<Lepton::CompiledExpression> f2;
 std::vector<sf::VertexArray> curve;
 sf::VertexArray pts(sf::Lines, 8*8);
 sf::VertexArray mouseAxis(sf::Lines, 4);
@@ -31,34 +29,23 @@ void reload(){
     text.setString("");
 
     f.clear();
-    f2.clear();
+    //f2.clear();
     while(!(file.eof())){
         std::getline(file, func);
         if(func == "")continue;
         text.setString(text.getString() + func + "\n");
-        sol::protected_function_result pfr = lua.safe_script("return function(x,y) return " + func + " end", [](lua_State*, sol::protected_function_result pfr){
-            sol::error err = pfr;
-            text.setString(text.getString() + "\n" + "An error occurred: " + std::string(err.what()) + "\n");
-            return pfr;
-        });
-        if(!pfr.valid()){ continue; }
-
-        sol::protected_function_result x = ((sol::protected_function) pfr)(0);
-
-        if(!x.valid()){
-            sol::protected_function_result x2 = ((sol::protected_function) pfr)(0,0);
-            if(!x2.valid()){
-                sol::error err = x2;
-                text.setString(text.getString() + "\n" + "An error occured: " + std::string(err.what()) + "\n");
-            }else{
-                if(sol::type::number == x2.get_type()){
-                    f2.push_back(pfr);
-                }
-            }
-        }else{
-            if(sol::type::number == x.get_type()){
-                f.push_back(pfr);
-            }
+        if(func.starts_with("y=")){
+            func = func.substr(2);
+            Lepton::CompiledExpression expression =
+                Lepton::Parser::parse(func).optimize().createCompiledExpression();
+            //double& xv = expression.getVariableReference("x");
+            f.push_back(expression);
+        } else{
+            Lepton::CompiledExpression expression =
+                Lepton::Parser::parse(func).optimize().createCompiledExpression();
+            //double& xv = expression.getVariableReference("x");
+            //double& yv = expression.getVariableReference("y");
+            f2.push_back(expression);
         }
     }
     file.close();
@@ -72,20 +59,22 @@ void appendX_Nth(float n){
     pts.append(sf::Vertex(sf::Vector2f(wwidth / 2.f - n*(wwidth/2 / zoomX), (wheight / 2.f) - 10), sf::Color::White));
 }
 void appendY_Nth(float n){
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, wheight / 2.f + n*(wheight/2 / zoomY)), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, wheight / 2.f + n*(wheight/2 / zoomY)), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, wheight / 2.f - n*(wheight/2 / zoomY)), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, wheight / 2.f - n*(wheight/2 / zoomY)), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, wheight / 2.f + n * (wheight / 2 / zoomY)), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, wheight / 2.f + n * (wheight / 2 / zoomY)), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, wheight / 2.f - n * (wheight / 2 / zoomY)), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, wheight / 2.f - n * (wheight / 2 / zoomY)), sf::Color::White));
 }
 
 void redraw(){
     curve.clear();
     for(auto& fun : f){
         curve.push_back(sf::VertexArray(sf::LineStrip, resolution));
+        double& v1 = fun.getVariableReference("x");
         for(size_t x = 0; x <= resolution; x++){
             double norm = (double) x / resolution;      //   0..1
             double real = (norm - 0.5) * 2;             //  -1..1
-            double r_result = fun(real * zoomX) / zoomY;      //f(-1..1), scaled by zoomX => -1..1, scaled by zoomY
+            v1 = real * zoomX;
+            double r_result = fun.evaluate() / zoomY;      //f(-1..1), scaled by zoomX => -1..1, scaled by zoomY
             double n_result = (r_result + 1) / 2;       //f(-1..1) =>  0..1
 
             curve.back().append(sf::Vertex(sf::Vector2f(
@@ -98,11 +87,13 @@ void redraw(){
         std::chrono::high_resolution_clock c;
         std::chrono::time_point t = c.now();
         sf::VertexArray ar = sf::VertexArray(sf::Points);
+        double& v1 = fun.getVariableReference("x");
+        double& v2 = fun.getVariableReference("y");
         for(double i = 0; i <= resolution; i++){
+            v1 = (i / resolution - 0.5) * 2 * zoomX;
             for(double j = 0; j <= resolution; j++){
-                double x = (i / resolution - 0.5) * 2 * zoomX;
-                double y = (j / resolution - 0.5) * 2 * zoomY;
-                if(abs(fun(x, y))<0.005){
+                v2 = (j / resolution - 0.5) * 2 * zoomY;
+                if(abs(fun.evaluate())<0.005){
                     ar.append(sf::Vertex(sf::Vector2f(
                         (float) i / resolution * wwidth,
                         wheight - (float) j / resolution * wheight),
@@ -132,8 +123,8 @@ void redraw(){
 }
 
 int main(int argc, char* argv[]){
-    lua.open_libraries(sol::lib::base, sol::lib::string, sol::lib::math);
-    lua.script("sin,cos,tg,pi,pow,abs = math.sin, math.cos, math.tan, math.pi, math.pow, math.abs");
+    //lua.open_libraries(sol::lib::base, sol::lib::string, sol::lib::math);
+    //lua.script("sin,cos,tg,pi,pow,abs,sqrt = math.sin, math.cos, math.tan, math.pi, math.pow, math.abs, math.sqrt");
     //lua.script("sin = function(d) return math.sin(math.rad(d)) end");
     sf::Font font;
     if(!font.loadFromFile("font.ttf")){
