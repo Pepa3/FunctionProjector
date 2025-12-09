@@ -22,4 +22,7 @@
   <ItemGroup>
     <None Include="function.lua" />
   </ItemGroup>
+  <ItemGroup>
+    <Text Include="function.txt" />
+  </ItemGroup>
 </Project>

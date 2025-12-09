@@ -164,6 +164,9 @@
   <ItemGroup>
     <None Include="function.lua" />
   </ItemGroup>
+  <ItemGroup>
+    <Text Include="function.txt" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

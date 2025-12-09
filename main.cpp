@@ -1,17 +1,22 @@
+#define _USE_MATH_DEFINES
 #include <SFML/Graphics.hpp>
 #include <iostream>
 #include <fstream>
 #include <chrono>
+#include <math.h>
 #include <Lepton.h>
+#include <map>
 /*
 * TODO: show mouse intersections with curves
 */
 std::vector<Lepton::CompiledExpression> f;
 std::vector<Lepton::CompiledExpression> f2;
+std::map<std::string, double> constants = std::map<std::string, double>();
 std::vector<sf::VertexArray> curve;
 sf::VertexArray pts(sf::Lines, 8*8);
 sf::VertexArray mouseAxis(sf::Lines, 4);
 sf::VertexArray axis(sf::Lines, 4);
+const sf::Color curveColors[3] = {sf::Color::Green, sf::Color::Blue, sf::Color::Yellow};
 sf::Text text;
 sf::Text mousePos;
 float wwidth = 1000, wheight = 600;
@@ -24,7 +29,7 @@ double nullf(double x){ return x; }
 
 void reload(){
     std::ifstream file;
-    file.open("function.lua", std::ios::in);
+    file.open("function.txt", std::ios::in);
     std::string func;
     text.setString("");
 
@@ -37,19 +42,18 @@ void reload(){
         if(func.starts_with("y=")){
             func = func.substr(2);
             Lepton::CompiledExpression expression =
-                Lepton::Parser::parse(func).optimize().createCompiledExpression();
+                Lepton::Parser::parse(func).optimize(constants).createCompiledExpression();
             //double& xv = expression.getVariableReference("x");
             f.push_back(expression);
         } else{
             Lepton::CompiledExpression expression =
-                Lepton::Parser::parse(func).optimize().createCompiledExpression();
+                Lepton::Parser::parse(func).optimize(constants).createCompiledExpression();
             //double& xv = expression.getVariableReference("x");
             //double& yv = expression.getVariableReference("y");
             f2.push_back(expression);
         }
     }
     file.close();
-
 }
 
 void appendX_Nth(float n){
@@ -67,6 +71,7 @@ void appendY_Nth(float n){
 
 void redraw(){
     curve.clear();
+    int idx = 0;
     for(auto& fun : f){
         curve.push_back(sf::VertexArray(sf::LineStrip, resolution));
         double& v1 = fun.getVariableReference("x");
@@ -80,8 +85,9 @@ void redraw(){
             curve.back().append(sf::Vertex(sf::Vector2f(
                 (float) x / resolution * wwidth,
                 wheight - (float) n_result * wheight),
-                sf::Color::Green));
+                curveColors[idx]));
         }
+        idx=(idx+1)%3;
     }
     for(auto& fun : f2){
         std::chrono::high_resolution_clock c;
@@ -126,6 +132,8 @@ int main(int argc, char* argv[]){
     //lua.open_libraries(sol::lib::base, sol::lib::string, sol::lib::math);
     //lua.script("sin,cos,tg,pi,pow,abs,sqrt = math.sin, math.cos, math.tan, math.pi, math.pow, math.abs, math.sqrt");
     //lua.script("sin = function(d) return math.sin(math.rad(d)) end");
+    constants.insert({"pi",M_PI});
+    constants.insert({"e",M_E});
     sf::Font font;
     if(!font.loadFromFile("font.ttf")){
         std::cerr << "Could not load font 'font.ttf'" << std::endl;
