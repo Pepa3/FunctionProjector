@@ -91,6 +91,7 @@
       <AdditionalIncludeDirectories>D:\vscode\SFML-2.6.1\include;D:\vscode;D:\vscode\lua\include;"D:\vscode\Lepton 1.3\include"</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <OpenMPSupport>true</OpenMPSupport>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -110,9 +111,10 @@
       <AdditionalIncludeDirectories>D:\vscode\SFML-2.6.1\include;D:\vscode;D:\vscode\lua\include;"D:\vscode\Lepton 1.3\include"</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <OpenMPSupport>true</OpenMPSupport>
     </ClCompile>
     <Link>
-      <SubSystem>Windows</SubSystem>
+      <SubSystem>Console</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
@@ -129,6 +131,7 @@
       <AdditionalIncludeDirectories>D:\vscode\SFML-2.6.1\include;D:\vscode;D:\vscode\lua\include;"D:\vscode\Lepton 1.3\include"</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <OpenMPSupport>true</OpenMPSupport>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -148,9 +151,10 @@
       <AdditionalIncludeDirectories>D:\vscode\SFML-2.6.1\include;D:\vscode;D:\vscode\lua\include;"D:\vscode\Lepton 1.3\include"</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <OpenMPSupport>true</OpenMPSupport>
     </ClCompile>
     <Link>
-      <SubSystem>Windows</SubSystem>
+      <SubSystem>Console</SubSystem>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
@@ -160,9 +164,6 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp" />
-  </ItemGroup>
-  <ItemGroup>
-    <None Include="function.lua" />
   </ItemGroup>
   <ItemGroup>
     <Text Include="function.txt" />

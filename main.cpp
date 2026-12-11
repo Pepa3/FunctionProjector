@@ -8,7 +8,11 @@
 #include <map>
 /*
 * TODO: show mouse intersections with curves
+* TODO: fix crash when zooming out too much
+* TODO: logarithm is weird
 */
+using clk = std::chrono::high_resolution_clock;
+
 std::vector<Lepton::CompiledExpression> f;
 std::vector<Lepton::CompiledExpression> f2;
 std::map<std::string, double> constants = std::map<std::string, double>();
@@ -19,13 +23,13 @@ sf::VertexArray axis(sf::Lines, 4);
 const sf::Color curveColors[3] = {sf::Color::Green, sf::Color::Blue, sf::Color::Yellow};
 sf::Text text;
 sf::Text mousePos;
+
 float wwidth = 1000, wheight = 600;
 size_t resolution = 1500;//number of curve vertex points
+//larger values mean more zoomed out view
 float zoomY = 3.f;
 float zoomX = 6.f;
 int mx = 500, my = 300;
-
-double nullf(double x){ return x; }
 
 void reload(){
     std::ifstream file;
@@ -34,10 +38,10 @@ void reload(){
     text.setString("");
 
     f.clear();
-    //f2.clear();
+    f2.clear();
     while(!(file.eof())){
         std::getline(file, func);
-        if(func == "")continue;
+        if(func == "" || func.starts_with("#"))continue;
         text.setString(text.getString() + func + "\n");
         if(func.starts_with("y=")){
             func = func.substr(2);
@@ -90,16 +94,17 @@ void redraw(){
         idx=(idx+1)%3;
     }
     for(auto& fun : f2){
-        std::chrono::high_resolution_clock c;
-        std::chrono::time_point t = c.now();
         sf::VertexArray ar = sf::VertexArray(sf::Points);
-        double& v1 = fun.getVariableReference("x");
-        double& v2 = fun.getVariableReference("y");
-        for(double i = 0; i <= resolution; i++){
-            v1 = (i / resolution - 0.5) * 2 * zoomX;
-            for(double j = 0; j <= resolution; j++){
-                v2 = (j / resolution - 0.5) * 2 * zoomY;
-                if(abs(fun.evaluate())<0.005){
+#pragma omp parallel for collapse(2) schedule(dynamic)
+        for(int i = 0; i <= resolution; i++){
+            for(int j = 0; j <= resolution; j++){
+                auto localExpr = fun;
+                double& v1 = localExpr.getVariableReference("x");
+                double& v2 = localExpr.getVariableReference("y");
+                v1 = (i / (float)resolution - 0.5) * 2 * zoomX;
+                v2 = (j / (float)resolution - 0.5) * 2 * zoomY;
+                if(abs(localExpr.evaluate())<0.005){
+#pragma omp critical
                     ar.append(sf::Vertex(sf::Vector2f(
                         (float) i / resolution * wwidth,
                         wheight - (float) j / resolution * wheight),
@@ -108,8 +113,6 @@ void redraw(){
             }
         }
         curve.push_back(ar);
-        std::chrono::time_point t2 = c.now();
-        //text.setString(text.getString() + std::to_string((t2 - t).count()/1000000) + "\n");
     }
     pts.clear();
     for(float i = 1; i <= zoomX; i++){
@@ -129,9 +132,17 @@ void redraw(){
 }
 
 int main(int argc, char* argv[]){
-    //lua.open_libraries(sol::lib::base, sol::lib::string, sol::lib::math);
-    //lua.script("sin,cos,tg,pi,pow,abs,sqrt = math.sin, math.cos, math.tan, math.pi, math.pow, math.abs, math.sqrt");
-    //lua.script("sin = function(d) return math.sin(math.rad(d)) end");
+    bool benchMode = false;
+    // ./fproj <zoomX> <zoomY> <resolution> [--bench]
+    if(argc >= 4){
+        zoomX = std::stof(argv[1]);
+        zoomY = std::stof(argv[2]);
+        resolution = std::stol(argv[3]);
+    }
+    if(argc >= 5){
+        if(std::string("--bench").compare(argv[4])==0)
+            benchMode = true;
+    }
     constants.insert({"pi",M_PI});
     constants.insert({"e",M_E});
     sf::Font font;
@@ -149,8 +160,24 @@ int main(int argc, char* argv[]){
     mousePos.setPosition(0, 0);
     mouseAxis[0].position.x = wwidth / 2;
     mouseAxis[2].position.y = wheight / 2;
+
     reload();
+    if(benchMode){
+        long timeTaken = 0;
+        int batch = 3;
+        for(int i = 0; i < batch; i++){
+            std::chrono::time_point t1 = clk::now();
+            redraw();
+            std::chrono::time_point t2 = clk::now();
+            timeTaken += (t2 - t1).count() / 1000000;
+            std::cout << "Ran " << i+1 << "/" << batch << std::endl;
+        }
+        timeTaken /= batch;
+        std::cout << "Redraw took " << timeTaken << " ms." << std::endl;
+        exit(0);
+    }
     redraw();
+
     axis[0] = sf::Vertex(sf::Vector2f(0, wheight/2), sf::Color::White);
     axis[1] = sf::Vertex(sf::Vector2f(wwidth, wheight / 2), sf::Color::White);
     axis[2] = sf::Vertex(sf::Vector2f(wwidth/2, 0), sf::Color::White);
@@ -194,7 +221,7 @@ int main(int argc, char* argv[]){
                     screen = 2;
                 }
             }else if(event.type == sf::Event::MouseMoved){
-                int mx = event.mouseMove.x, my = event.mouseMove.y;
+                float mx = (float)event.mouseMove.x, my = (float)event.mouseMove.y;
                 mousePos.setPosition(mx+10, my-25);//TODO: Maybe not at the cursor but at some corner of the screen
                 std::stringstream str;
 		        str.precision(3);

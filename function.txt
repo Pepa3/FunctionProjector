@@ -1,3 +1,2 @@
-y=cos(10/x)
-y=-x
-y=2^x
+y=4*cos(x)^2*sin(x)^3-sin(x)^5
+cos(x)+sin(y^2)
