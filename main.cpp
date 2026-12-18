@@ -9,7 +9,7 @@
 /*
 * TODO: show mouse intersections with curves
 * TODO: fix crash when zooming out too much
-* TODO: logarithm is weird
+* TODO: logarithm is with base e
 */
 using clk = std::chrono::high_resolution_clock;
 
@@ -95,22 +95,44 @@ void redraw(){
     }
     for(auto& fun : f2){
         sf::VertexArray ar = sf::VertexArray(sf::Points);
-#pragma omp parallel for collapse(2) schedule(dynamic)
-        for(int i = 0; i <= resolution; i++){
-            for(int j = 0; j <= resolution; j++){
-                auto localExpr = fun;
-                double& v1 = localExpr.getVariableReference("x");
-                double& v2 = localExpr.getVariableReference("y");
-                v1 = (i / (float)resolution - 0.5) * 2 * zoomX;
-                v2 = (j / (float)resolution - 0.5) * 2 * zoomY;
-                if(abs(localExpr.evaluate())<0.005){
-#pragma omp critical
-                    ar.append(sf::Vertex(sf::Vector2f(
-                        (float) i / resolution * wwidth,
-                        wheight - (float) j / resolution * wheight),
-                        sf::Color::Red));
+
+        // Thread-local result buffers to avoid critical section
+        std::vector<std::vector<sf::Vertex>> threadResults;
+
+#pragma omp parallel
+        {
+            // One CompiledExpression copy per thread (cheap: move/copy once)
+            auto localExpr = fun;
+            double& v1 = localExpr.getVariableReference("x");
+            double& v2 = localExpr.getVariableReference("y");
+
+            // Thread-local buffer
+            std::vector<sf::Vertex> localResults;
+            localResults.reserve(1024);
+
+#pragma omp for collapse(2) schedule(dynamic) nowait
+            for(int i = 0; i <= resolution; i++){
+                for(int j = 0; j <= resolution; j++){
+                    v1 = (i / (float)resolution - 0.5) * 2 * zoomX;
+                    v2 = (j / (float)resolution - 0.5) * 2 * zoomY;
+                    if(abs(localExpr.evaluate()) < 0.005){
+                        localResults.emplace_back(
+                            sf::Vector2f((float)i / resolution * wwidth,
+                                         wheight - (float)j / resolution * wheight),
+                            sf::Color::Red);
+                    }
                 }
             }
+
+#pragma omp critical
+            {
+                threadResults.push_back(std::move(localResults));
+            }
+        }
+
+        // Merge thread-local results
+        for(auto& buf : threadResults){
+            for(auto& v : buf) ar.append(v);
         }
         curve.push_back(ar);
     }
