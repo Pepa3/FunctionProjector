@@ -2,6 +2,7 @@
 #include <SFML/Graphics.hpp>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <fstream>
 #include <chrono>
 #include <math.h>
@@ -11,13 +12,14 @@
 * TODO: show mouse intersections with curves
 * TODO: fix crash when zooming out too much
 * TODO: logarithm is with base e, log with base 10 is needed
-* TODO: watch
 * TODO: screenshot mode
 * TODO: where to whow mouse coordinates?
 * TODO: better --single function order
 */
 using clk = std::chrono::high_resolution_clock;
+namespace fs = std::filesystem;
 void printHelp();
+void redraw();
 
 std::vector<Lepton::CompiledExpression> f;
 std::vector<Lepton::CompiledExpression> f2;
@@ -41,11 +43,13 @@ std::string inputFile = "function.txt";
 std::string outputFile = "screen.png";
 std::string fontFile = "font.ttf";
 
-int     benchFrames = 3;
+int                 benchFrames = 3;
 
-bool    showAxis = true;
-bool    showText = true;
-bool    watch = false;
+bool                showAxis = true;
+bool                showText = true;
+bool                watch = true;
+fs::file_time_type  watchLastTime;
+bool                watchInit = false;
 std::optional<int> singleFunc;
 
 void reload(){
@@ -75,6 +79,21 @@ void reload(){
         }
     }
     file.close();
+}
+
+void checkWatch(){
+    if(!fs::exists(inputFile)) return;
+    auto t = fs::last_write_time(inputFile);
+    if(!watchInit){
+        watchLastTime = t;
+        watchInit = true;
+        return;
+    }
+    if(t != watchLastTime){
+        watchLastTime = t;
+        reload();
+        redraw();
+    }
 }
 
 void appendX_Nth(float n){
@@ -292,6 +311,10 @@ int main(int argc, char* argv[]){
                 wheight = event.size.height;
                 redraw();
             }
+        }
+
+        if(watch){
+            checkWatch();
         }
 
         window.clear(sf::Color::Black);
