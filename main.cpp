@@ -1,5 +1,6 @@
 #define _USE_MATH_DEFINES
 #include <SFML/Graphics.hpp>
+#include <filesystem>
 #include <iostream>
 #include <fstream>
 #include <chrono>
@@ -9,9 +10,14 @@
 /*
 * TODO: show mouse intersections with curves
 * TODO: fix crash when zooming out too much
-* TODO: logarithm is with base e
+* TODO: logarithm is with base e, log with base 10 is needed
+* TODO: watch
+* TODO: screenshot mode
+* TODO: where to whow mouse coordinates?
+* TODO: better --single function order
 */
 using clk = std::chrono::high_resolution_clock;
+void printHelp();
 
 std::vector<Lepton::CompiledExpression> f;
 std::vector<Lepton::CompiledExpression> f2;
@@ -31,9 +37,20 @@ float zoomY = 3.f;
 float zoomX = 6.f;
 int mx = 500, my = 300;
 
+std::string inputFile = "function.txt";
+std::string outputFile = "screen.png";
+std::string fontFile = "font.ttf";
+
+int     benchFrames = 3;
+
+bool    showAxis = true;
+bool    showText = true;
+bool    watch = false;
+std::optional<int> singleFunc;
+
 void reload(){
     std::ifstream file;
-    file.open("function.txt", std::ios::in);
+    file.open(inputFile, std::ios::in);
     std::string func;
     text.setString("");
 
@@ -155,20 +172,34 @@ void redraw(){
 
 int main(int argc, char* argv[]){
     bool benchMode = false;
-    // ./fproj <zoomX> <zoomY> <resolution> [--bench]
-    if(argc >= 4){
-        zoomX = std::stof(argv[1]);
-        zoomY = std::stof(argv[2]);
-        resolution = std::stol(argv[3]);
-    }
-    if(argc >= 5){
-        if(std::string("--bench").compare(argv[4])==0)
-            benchMode = true;
+    for(int i = 1; i < argc; ++i){
+        std::string arg = argv[i];
+        auto take = [&](auto& out){
+            if(i + 1 < argc){ out = argv[++i]; return true; }
+            return false;
+        };
+
+        if(arg == "-h" || arg == "--help"){ printHelp(); exit(0); }
+        else if(arg == "-f" || arg == "--input")                        take(inputFile);
+        else if(arg == "-o" || arg == "--output")                       take(outputFile);
+        else if(arg == "--font")                                        take(fontFile);
+        else if(arg == "-W" || arg == "--width"){ if(i + 1 < argc)      wwidth = std::stoi(argv[++i]); }
+        else if(arg == "-H" || arg == "--height"){ if(i + 1 < argc)     wheight = std::stoi(argv[++i]); }
+        else if(arg == "-z" || arg == "--zoom-x"){ if(i + 1 < argc)     zoomX = std::stof(argv[++i]); }
+        else if(arg == "-Z" || arg == "--zoom-y"){ if(i + 1 < argc)     zoomY = std::stof(argv[++i]); }
+        else if(arg == "-r" || arg == "--resolution"){ if(i + 1 < argc) resolution = std::stoul(argv[++i]); }
+        else if(arg == "-b" || arg == "--bench")                        benchMode = true;
+        else if(arg == "--frames"){ if(i + 1 < argc)                    benchFrames = std::stoi(argv[++i]); }
+        else if(arg == "--no-axis")                                     showAxis = false;
+        else if(arg == "--no-text")                                     showText = false;
+        else if(arg == "--single"){ if(i + 1 < argc)                    singleFunc = std::stoi(argv[++i]); }
+        else if(arg == "--watch")                                       watch = true;
+        else{ std::cerr << "Ignoring unknown argument: " << arg << "\n";}
     }
     constants.insert({"pi",M_PI});
     constants.insert({"e",M_E});
     sf::Font font;
-    if(!font.loadFromFile("font.ttf")){
+    if(!font.loadFromFile(fontFile)){
         std::cerr << "Could not load font 'font.ttf'" << std::endl;
         exit(-2);
     }
@@ -186,15 +217,14 @@ int main(int argc, char* argv[]){
     reload();
     if(benchMode){
         long timeTaken = 0;
-        int batch = 3;
-        for(int i = 0; i < batch; i++){
+        for(int i = 0; i < benchFrames; i++){
             std::chrono::time_point t1 = clk::now();
             redraw();
             std::chrono::time_point t2 = clk::now();
             timeTaken += (t2 - t1).count() / 1000000;
-            std::cout << "Ran " << i+1 << "/" << batch << std::endl;
+            std::cout << "Ran " << i+1 << "/" << benchFrames << std::endl;
         }
-        timeTaken /= batch;
+        timeTaken /= benchFrames;
         std::cout << "Redraw took " << timeTaken << " ms." << std::endl;
         exit(0);
     }
@@ -211,27 +241,27 @@ int main(int argc, char* argv[]){
         while(window.pollEvent(event)){
             if(event.type == sf::Event::Closed){
                 window.close();
-            }else if(event.type == sf::Event::KeyPressed){
+            } else if(event.type == sf::Event::KeyPressed){
                 char key = event.key.code;
-                if(key == sf::Keyboard::R) {
+                if(key == sf::Keyboard::R){
                     reload();
                     redraw();
-                }else if(key == sf::Keyboard::Left){
+                } else if(key == sf::Keyboard::Left){
                     zoomX *= 2;
                     redraw();
-                }else if(key == sf::Keyboard::Right){
+                } else if(key == sf::Keyboard::Right){
                     zoomX /= 2;
                     redraw();
-                }else if(key == sf::Keyboard::Up){
+                } else if(key == sf::Keyboard::Up){
                     zoomY /= 2;
                     redraw();
-                }else if(key == sf::Keyboard::Down){
+                } else if(key == sf::Keyboard::Down){
                     zoomY *= 2;
                     redraw();
-                }else if(key == sf::Keyboard::Add){
+                } else if(key == sf::Keyboard::Add){
                     resolution *= 2;
                     redraw();
-                }else if(key == sf::Keyboard::Subtract){
+                } else if(key == sf::Keyboard::Subtract){
                     resolution /= 2;
                     redraw();
                 } else if(key == sf::Keyboard::Q){
@@ -242,37 +272,46 @@ int main(int argc, char* argv[]){
                     redraw();
                     screen = 2;
                 }
-            }else if(event.type == sf::Event::MouseMoved){
-                float mx = (float)event.mouseMove.x, my = (float)event.mouseMove.y;
-                mousePos.setPosition(mx+10, my-25);//TODO: Maybe not at the cursor but at some corner of the screen
+            } else if(event.type == sf::Event::MouseMoved){
+                float mx = (float) event.mouseMove.x, my = (float) event.mouseMove.y;
+                mousePos.setPosition(mx + 10, my - 25);
                 std::stringstream str;
-		        str.precision(3);
-		        str << (mx - wwidth / 2)/wwidth*zoomX*2 << " " << (my - wheight / 2)/wheight*zoomY*-2;
-		        mousePos.setString(str.str());
-		        //mousePos.setString(std::format("{:.3} {:.3}", (mx - wwidth / 2)/wwidth*zoomX*2, (my - wheight / 2)/wheight*zoomY*-2));
+                str.precision(3);
+                str << (mx - wwidth / 2) / wwidth * zoomX * 2 << " " << (my - wheight / 2) / wheight * zoomY * -2;
+                mousePos.setString(str.str());
+                //mousePos.setString(std::format("{:.3} {:.3}", (mx - wwidth / 2)/wwidth*zoomX*2, (my - wheight / 2)/wheight*zoomY*-2));
                 mouseAxis[0].position.y = my;
                 mouseAxis[1].position.y = my;
                 mouseAxis[1].position.x = mx;
                 mouseAxis[2].position.x = mx;
                 mouseAxis[3].position.x = mx;
                 mouseAxis[3].position.y = my;
-            }else if(event.type == sf::Event::Resized){
-		        window.setView(sf::View(sf::FloatRect(0,0,event.size.width,event.size.height)));
-		        wwidth = event.size.width;
-		        wheight = event.size.height;
-		        redraw();
-	        }
+            } else if(event.type == sf::Event::Resized){
+                window.setView(sf::View(sf::FloatRect(0, 0, event.size.width, event.size.height)));
+                wwidth = event.size.width;
+                wheight = event.size.height;
+                redraw();
+            }
         }
 
         window.clear(sf::Color::Black);
-        window.draw(axis);
-        window.draw(text);
-        for(auto& curv : curve){
-            window.draw(curv);
+        if(showAxis)
+            window.draw(axis);
+        if(showText)
+            window.draw(text);
+        if(singleFunc.has_value() && singleFunc.value() < curve.size()){
+            window.draw(curve[singleFunc.value()]);
+        } else{
+            for(auto& curv : curve){
+                window.draw(curv);
+            }
         }
-        window.draw(pts);
-        window.draw(mouseAxis);
-        window.draw(mousePos);
+        if(showAxis){
+            window.draw(pts);
+            window.draw(mouseAxis);
+        }
+        if(showText)
+            window.draw(mousePos);
         window.display();
         if(screen == 0){
             screen = -1;
@@ -281,7 +320,7 @@ int main(int argc, char* argv[]){
             texture.create(windowSize.x, windowSize.y);
             texture.update(window);
             sf::Image screenshot = texture.copyToImage();
-            screenshot.saveToFile("screen.png");
+            screenshot.saveToFile(outputFile);
             resolution = r;
             redraw();
             std::cout << "Saved to screen.png";
@@ -289,4 +328,25 @@ int main(int argc, char* argv[]){
     }
 
     return 0;
+}
+void printHelp(){
+    std::cout <<
+        "Usage: FunctionProjector [options]\n"
+        "\n"
+        "  -f, --input <file>      Function definition file (default: function.txt)\n"
+        "  -o, --output <file>     Screenshot path (default: screen.png)\n"
+        "      --font <file>       TTF font (default: font.ttf)\n"
+        "  -W, --width <n>         Window width (default: 1000)\n"
+        "  -H, --height <n>        Window height (default: 600)\n"
+        "  -z, --zoom-x <n>        Horizontal zoom (default: 6)\n"
+        "  -Z, --zoom-y <n>        Vertical zoom (default: 3)\n"
+        "  -r, --resolution <n>    Curve resolution (default: 1500)\n"
+        "  -b, --bench             Benchmark redraw time and exit\n"
+        "      --frames <n>        Benchmark batches (default: 3)\n"
+        "      --no-axis           Hide axis lines\n"
+        "      --no-text           Hide function overlay\n"
+        "      --single <n>        Plot only function index n\n"
+        "      --watch             Auto-reload when input changes\n"
+        "  -h, --help              Show this help"
+        << std::endl;
 }
