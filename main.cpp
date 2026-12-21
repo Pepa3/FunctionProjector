@@ -10,8 +10,7 @@
 #include <map>
 /*
 * TODO: show mouse intersections with curves
-* TODO: fix crash when zooming out too much
-* TODO: logarithm is with base e, log with base 10 is needed
+* TODO: fix crash when zooming out too much => std::bad_alloc happens
 * TODO: screenshot mode
 * TODO: where to whow mouse coordinates?
 * TODO: better --single function order
@@ -47,7 +46,7 @@ int                 benchFrames = 3;
 
 bool                showAxis = true;
 bool                showText = true;
-bool                watch = true;
+bool                watch = false;
 fs::file_time_type  watchLastTime;
 bool                watchInit = false;
 std::optional<int> singleFunc;
@@ -56,6 +55,7 @@ float   offsetX = 0.f, offsetY = 0.f;
 bool    panning = false;
 int     panStartX = 0, panStartY = 0;
 float   panStartOffsetX = 0.f, panStartOffsetY = 0.f;
+float   dragDX = 0.f, dragDY = 0.f;
 
 std::string rewriteLog10(std::string src){
     while(true){
@@ -123,21 +123,21 @@ void checkWatch(){
     }
 }
 
-void appendX_Nth(float n){
+void appendX_Nth(float n, float cx, float cy){
     float sx = wwidth / 2.f + (n - offsetX) * (wwidth / 2.f / zoomX);
-    pts.append(sf::Vertex(sf::Vector2f(sx, (wheight / 2.f) + 10), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f(sx, (wheight / 2.f) - 10), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(sx, cy + 10), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(sx, cy - 10), sf::Color::White));
     float sx2 = wwidth / 2.f + (-n - offsetX) * (wwidth / 2.f / zoomX);
-    pts.append(sf::Vertex(sf::Vector2f(sx2, (wheight / 2.f) + 10), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f(sx2, (wheight / 2.f) - 10), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(sx2, cy + 10), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(sx2, cy - 10), sf::Color::White));
 }
-void appendY_Nth(float n){
+void appendY_Nth(float n, float cx, float cy){
     float sy = wheight / 2.f - (n - offsetY) * (wheight / 2.f / zoomY);
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, sy), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, sy), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(cx + 10, sy), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(cx - 10, sy), sf::Color::White));
     float sy2 = wheight / 2.f - (-n - offsetY) * (wheight / 2.f / zoomY);
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, sy2), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, sy2), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(cx + 10, sy2), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(cx - 10, sy2), sf::Color::White));
 }
 
 void redraw(){
@@ -204,20 +204,20 @@ void redraw(){
         curve.push_back(ar);
     }
     pts.clear();
-    for(float i = 1; i <= zoomX; i++){
-        appendX_Nth(i);
-    }
-    for(float i = 1; i <= zoomY; i++){
-        appendY_Nth(i);
-    }
     float ax = wwidth / 2.f + (0.f - offsetX) * (wwidth / 2.f / zoomX);
     float ay = wheight / 2.f - (0.f - offsetY) * (wheight / 2.f / zoomY);
+    for(float i = 1; i <= zoomX; i++){
+        appendX_Nth(i, ax, ay);
+    }
+    for(float i = 1; i <= zoomY; i++){
+        appendY_Nth(i, ax, ay);
+    }
     axis[0].position = sf::Vector2f(0, ay);
     axis[1].position = sf::Vector2f(wwidth, ay);
     axis[2].position = sf::Vector2f(ax, 0);
     axis[3].position = sf::Vector2f(ax, wheight);
-    mouseAxis[0].position.x = wwidth/2;
-    mouseAxis[2].position.y = wheight/2;
+    mouseAxis[0].position.x = ax;
+    mouseAxis[2].position.y = ay;
 }
 
 int main(int argc, char* argv[]){
@@ -329,20 +329,24 @@ int main(int argc, char* argv[]){
                     panning = true;
                     panStartX = event.mouseButton.x;
                     panStartY = event.mouseButton.y;
+                    dragDX = 0.f;
+                    dragDY = 0.f;
                     panStartOffsetX = offsetX;
                     panStartOffsetY = offsetY;
                 }
             } else if(event.type == sf::Event::MouseButtonReleased){
-                if(event.mouseButton.button == sf::Mouse::Left){
+                if(event.mouseButton.button == sf::Mouse::Left && panning){
                     panning = false;
+                    offsetX = panStartOffsetX - dragDX * 2.f * zoomX / wwidth;
+                    offsetY = panStartOffsetY + dragDY * 2.f * zoomY / wheight;
+                    dragDX = 0.f;
+                    dragDY = 0.f;
+                    redraw();
                 }
             } else if(event.type == sf::Event::MouseMoved){
                 if(panning){
-                    int dx = event.mouseMove.x - panStartX;
-                    int dy = event.mouseMove.y - panStartY;
-                    offsetX = panStartOffsetX - (float)dx * 2.f * zoomX / wwidth;
-                    offsetY = panStartOffsetY + (float)dy * 2.f * zoomY / wheight;
-                    redraw();
+                    dragDX = (float)(event.mouseMove.x - panStartX);
+                    dragDY = (float)(event.mouseMove.y - panStartY);
                 } else {
                     float mx = (float) event.mouseMove.x, my = (float) event.mouseMove.y;
                     mousePos.setPosition(mx + 10, my - 25);
@@ -371,23 +375,26 @@ int main(int argc, char* argv[]){
         }
 
         window.clear(sf::Color::Black);
+        sf::Transform panTransform;
+        panTransform.translate(dragDX, dragDY);
+        sf::RenderStates panStates(panTransform);
         if(showAxis)
-            window.draw(axis);
+            window.draw(axis, panStates);
         if(showText)
             window.draw(text);
         if(singleFunc.has_value() && singleFunc.value() < curve.size()){
-            window.draw(curve[singleFunc.value()]);
+            window.draw(curve[singleFunc.value()], panStates);
         } else{
             for(auto& curv : curve){
-                window.draw(curv);
+                window.draw(curv, panStates);
             }
         }
         if(showAxis){
-            window.draw(pts);
-            window.draw(mouseAxis);
+            window.draw(pts, panStates);
+            window.draw(mouseAxis, panStates);
         }
         if(showText)
-            window.draw(mousePos);
+            window.draw(mousePos, panStates);
         window.display();
         if(screen == 0){
             screen = -1;
