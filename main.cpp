@@ -52,6 +52,11 @@ fs::file_time_type  watchLastTime;
 bool                watchInit = false;
 std::optional<int> singleFunc;
 
+float   offsetX = 0.f, offsetY = 0.f;
+bool    panning = false;
+int     panStartX = 0, panStartY = 0;
+float   panStartOffsetX = 0.f, panStartOffsetY = 0.f;
+
 void reload(){
     std::ifstream file;
     file.open(inputFile, std::ios::in);
@@ -97,16 +102,20 @@ void checkWatch(){
 }
 
 void appendX_Nth(float n){
-    pts.append(sf::Vertex(sf::Vector2f(wwidth / 2.f + n*(wwidth/2 / zoomX), (wheight / 2.f) + 10), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f(wwidth / 2.f + n*(wwidth/2 / zoomX), (wheight / 2.f) - 10), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f(wwidth / 2.f - n*(wwidth/2 / zoomX), (wheight / 2.f) + 10), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f(wwidth / 2.f - n*(wwidth/2 / zoomX), (wheight / 2.f) - 10), sf::Color::White));
+    float sx = wwidth / 2.f + (n - offsetX) * (wwidth / 2.f / zoomX);
+    pts.append(sf::Vertex(sf::Vector2f(sx, (wheight / 2.f) + 10), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(sx, (wheight / 2.f) - 10), sf::Color::White));
+    float sx2 = wwidth / 2.f + (-n - offsetX) * (wwidth / 2.f / zoomX);
+    pts.append(sf::Vertex(sf::Vector2f(sx2, (wheight / 2.f) + 10), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f(sx2, (wheight / 2.f) - 10), sf::Color::White));
 }
 void appendY_Nth(float n){
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, wheight / 2.f + n * (wheight / 2 / zoomY)), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, wheight / 2.f + n * (wheight / 2 / zoomY)), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, wheight / 2.f - n * (wheight / 2 / zoomY)), sf::Color::White));
-    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, wheight / 2.f - n * (wheight / 2 / zoomY)), sf::Color::White));
+    float sy = wheight / 2.f - (n - offsetY) * (wheight / 2.f / zoomY);
+    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, sy), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, sy), sf::Color::White));
+    float sy2 = wheight / 2.f - (-n - offsetY) * (wheight / 2.f / zoomY);
+    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) + 10, sy2), sf::Color::White));
+    pts.append(sf::Vertex(sf::Vector2f((wwidth / 2.f) - 10, sy2), sf::Color::White));
 }
 
 void redraw(){
@@ -118,8 +127,8 @@ void redraw(){
         for(size_t x = 0; x <= resolution; x++){
             double norm = (double) x / resolution;      //   0..1
             double real = (norm - 0.5) * 2;             //  -1..1
-            v1 = real * zoomX;
-            double r_result = fun.evaluate() / zoomY;      //f(-1..1), scaled by zoomX => -1..1, scaled by zoomY
+            v1 = offsetX + real * zoomX;
+            double r_result = (fun.evaluate() - offsetY) / zoomY;      //f(-1..1), scaled by zoomX => -1..1, scaled by zoomY
             double n_result = (r_result + 1) / 2;       //f(-1..1) =>  0..1
 
             curve.back().append(sf::Vertex(sf::Vector2f(
@@ -149,8 +158,8 @@ void redraw(){
 #pragma omp for collapse(2) schedule(dynamic) nowait
             for(int i = 0; i <= resolution; i++){
                 for(int j = 0; j <= resolution; j++){
-                    v1 = (i / (float)resolution - 0.5) * 2 * zoomX;
-                    v2 = (j / (float)resolution - 0.5) * 2 * zoomY;
+                    v1 = offsetX + (i / (float)resolution - 0.5) * 2 * zoomX;
+                    v2 = offsetY + (j / (float)resolution - 0.5) * 2 * zoomY;
                     if(abs(localExpr.evaluate()) < 0.005){
                         localResults.emplace_back(
                             sf::Vector2f((float)i / resolution * wwidth,
@@ -179,14 +188,14 @@ void redraw(){
     for(float i = 1; i <= zoomY; i++){
         appendY_Nth(i);
     }
+    float ax = wwidth / 2.f + (0.f - offsetX) * (wwidth / 2.f / zoomX);
+    float ay = wheight / 2.f - (0.f - offsetY) * (wheight / 2.f / zoomY);
+    axis[0].position = sf::Vector2f(0, ay);
+    axis[1].position = sf::Vector2f(wwidth, ay);
+    axis[2].position = sf::Vector2f(ax, 0);
+    axis[3].position = sf::Vector2f(ax, wheight);
     mouseAxis[0].position.x = wwidth/2;
     mouseAxis[2].position.y = wheight/2;
-    axis[0].position.y = wheight/2;
-    axis[1].position.y = wheight/2;
-    axis[1].position.x = wwidth;
-    axis[2].position.x = wwidth/2;
-    axis[3].position.x = wwidth/2;
-    axis[3].position.y = wheight;
 }
 
 int main(int argc, char* argv[]){
@@ -249,10 +258,12 @@ int main(int argc, char* argv[]){
     }
     redraw();
 
-    axis[0] = sf::Vertex(sf::Vector2f(0, wheight/2), sf::Color::White);
-    axis[1] = sf::Vertex(sf::Vector2f(wwidth, wheight / 2), sf::Color::White);
-    axis[2] = sf::Vertex(sf::Vector2f(wwidth/2, 0), sf::Color::White);
-    axis[3] = sf::Vertex(sf::Vector2f(wwidth/2, wheight), sf::Color::White);
+    float ax = wwidth / 2.f + (0.f - offsetX) * (wwidth / 2.f / zoomX);
+    float ay = wheight / 2.f - (0.f - offsetY) * (wheight / 2.f / zoomY);
+    axis[0] = sf::Vertex(sf::Vector2f(0, ay), sf::Color::White);
+    axis[1] = sf::Vertex(sf::Vector2f(wwidth, ay), sf::Color::White);
+    axis[2] = sf::Vertex(sf::Vector2f(ax, 0), sf::Color::White);
+    axis[3] = sf::Vertex(sf::Vector2f(ax, wheight), sf::Color::White);
     int screen = -1;
     size_t r;
     while(window.isOpen()){
@@ -291,20 +302,40 @@ int main(int argc, char* argv[]){
                     redraw();
                     screen = 2;
                 }
+            } else if(event.type == sf::Event::MouseButtonPressed){
+                if(event.mouseButton.button == sf::Mouse::Left){
+                    panning = true;
+                    panStartX = event.mouseButton.x;
+                    panStartY = event.mouseButton.y;
+                    panStartOffsetX = offsetX;
+                    panStartOffsetY = offsetY;
+                }
+            } else if(event.type == sf::Event::MouseButtonReleased){
+                if(event.mouseButton.button == sf::Mouse::Left){
+                    panning = false;
+                }
             } else if(event.type == sf::Event::MouseMoved){
-                float mx = (float) event.mouseMove.x, my = (float) event.mouseMove.y;
-                mousePos.setPosition(mx + 10, my - 25);
-                std::stringstream str;
-                str.precision(3);
-                str << (mx - wwidth / 2) / wwidth * zoomX * 2 << " " << (my - wheight / 2) / wheight * zoomY * -2;
-                mousePos.setString(str.str());
-                //mousePos.setString(std::format("{:.3} {:.3}", (mx - wwidth / 2)/wwidth*zoomX*2, (my - wheight / 2)/wheight*zoomY*-2));
-                mouseAxis[0].position.y = my;
-                mouseAxis[1].position.y = my;
-                mouseAxis[1].position.x = mx;
-                mouseAxis[2].position.x = mx;
-                mouseAxis[3].position.x = mx;
-                mouseAxis[3].position.y = my;
+                if(panning){
+                    int dx = event.mouseMove.x - panStartX;
+                    int dy = event.mouseMove.y - panStartY;
+                    offsetX = panStartOffsetX - (float)dx * 2.f * zoomX / wwidth;
+                    offsetY = panStartOffsetY + (float)dy * 2.f * zoomY / wheight;
+                    redraw();
+                } else {
+                    float mx = (float) event.mouseMove.x, my = (float) event.mouseMove.y;
+                    mousePos.setPosition(mx + 10, my - 25);
+                    std::stringstream str;
+                    str.precision(3);
+                    str << offsetX + (mx - wwidth / 2) / wwidth * zoomX * 2 << " "
+                        << offsetY + (my - wheight / 2) / wheight * zoomY * -2;
+                    mousePos.setString(str.str());
+                    mouseAxis[0].position.y = my;
+                    mouseAxis[1].position.y = my;
+                    mouseAxis[1].position.x = mx;
+                    mouseAxis[2].position.x = mx;
+                    mouseAxis[3].position.x = mx;
+                    mouseAxis[3].position.y = my;
+                }
             } else if(event.type == sf::Event::Resized){
                 window.setView(sf::View(sf::FloatRect(0, 0, event.size.width, event.size.height)));
                 wwidth = event.size.width;
