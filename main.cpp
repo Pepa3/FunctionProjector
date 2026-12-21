@@ -57,6 +57,27 @@ bool    panning = false;
 int     panStartX = 0, panStartY = 0;
 float   panStartOffsetX = 0.f, panStartOffsetY = 0.f;
 
+std::string rewriteLog10(std::string src){
+    while(true){
+        size_t pos = src.find("log10(");
+        if(pos == std::string::npos) break;
+        size_t start = pos + 6;
+        int depth = 1;
+        size_t end = start;
+        while(end < src.size() && depth > 0){
+            if(src[end] == '(') depth++;
+            else if(src[end] == ')') depth--;
+            end++;
+        }
+        if(depth != 0) break;
+        size_t closePos = end - 1;
+        src.replace(pos, 6, "(log(");
+        closePos -= 1;
+        src.replace(closePos, 1, ") / log(10))");
+    }
+    return src;
+}
+
 void reload(){
     std::ifstream file;
     file.open(inputFile, std::ios::in);
@@ -69,6 +90,7 @@ void reload(){
         std::getline(file, func);
         if(func == "" || func.starts_with("#"))continue;
         text.setString(text.getString() + func + "\n");
+        func = rewriteLog10(func);
         if(func.starts_with("y=")){
             func = func.substr(2);
             Lepton::CompiledExpression expression =
