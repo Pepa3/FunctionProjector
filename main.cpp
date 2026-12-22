@@ -102,7 +102,7 @@ void reload(){
             try{
                 double& xv = expression.getVariableReference("x");
             } catch(const std::exception&){
-                std::cerr << "Ignoring function \"" << funcCopy << "\"" << std::endl;
+                std::cerr << "Ignoring function '" << funcCopy << "'" << std::endl;
                 continue;
             }
             f.push_back(expression);
@@ -113,7 +113,7 @@ void reload(){
                 double& xv = expression.getVariableReference("x");
                 double& yv = expression.getVariableReference("y");
             } catch(const std::exception&){
-                std::cerr << "Ignoring function \"" << funcCopy << "\"" << std::endl;
+                std::cerr << "Ignoring function '" << funcCopy << "'" << std::endl;
                 continue;
             }
             f2.push_back(expression);
@@ -173,7 +173,7 @@ void redraw(){
     curve.clear();
     int idx = 0;
     for(auto& fun : f){
-        curve.push_back(sf::VertexArray(sf::LineStrip, resolution));
+        curve.push_back(sf::VertexArray(sf::LineStrip));
         double& v1 = fun.getVariableReference("x");
         for(int x = 0; x <= resolution; x++){
             double norm = (double) x / resolution;      //   0..1
@@ -280,7 +280,7 @@ int main(int argc, char* argv[]){
     constants.insert({"e",M_E});
     sf::Font font;
     if(!font.loadFromFile(fontFile)){
-        std::cerr << "Could not load font 'font.ttf'" << std::endl;
+        std::cerr << "Could not load font from '" << fontFile << "'" << std::endl;
         exit(-2);
     }
     sf::RenderWindow window(sf::VideoMode(wwidth, wheight), "Plotter");
@@ -343,7 +343,7 @@ int main(int argc, char* argv[]){
                     r = resolution;
                     resolution = 8000;
                     redraw();
-                    screen = 2;
+                    screen = 1;
                 }
             } else if(event.type == sf::Event::MouseButtonPressed){
                 if(event.mouseButton.button == sf::Mouse::Left){
@@ -399,10 +399,9 @@ int main(int argc, char* argv[]){
         sf::Transform panTransform;
         panTransform.translate(dragDX, dragDY);
         sf::RenderStates panStates(panTransform);
+
         if(showAxis)
             window.draw(axis, panStates);
-        if(showText)
-            window.draw(text);
         if(singleFunc.has_value() && singleFunc.value() < curve.size()){
             window.draw(curve[singleFunc.value()], panStates);
         } else{
@@ -414,9 +413,12 @@ int main(int argc, char* argv[]){
             window.draw(pts, panStates);
             window.draw(mouseAxis, panStates);
         }
-        if(showText)
+        if(showText){
+            window.draw(text);
             window.draw(mousePos, panStates);
+        }
         window.display();
+
         if(screen == 0){
             screen = -1;
             sf::Vector2u windowSize = window.getSize();
@@ -427,7 +429,7 @@ int main(int argc, char* argv[]){
             screenshot.saveToFile(outputFile);
             resolution = r;
             redraw();
-            std::cout << "Saved to screen.png";
+            std::cout << "Saved to " << outputFile << std::endl;
         } else if(screen > 0){ screen--; }
     }
 
