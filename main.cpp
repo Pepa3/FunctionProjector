@@ -50,6 +50,7 @@ bool                watch = false;
 fs::file_time_type  watchLastTime;
 bool                watchInit = false;
 std::optional<int> singleFunc;
+std::vector<std::string> expressionArgs;
 
 float   offsetX = 0.f, offsetY = 0.f;
 bool    panning = false;
@@ -86,7 +87,7 @@ void reload(){
 
     f.clear();
     f2.clear();
-    while(!(file.eof())){
+    while(!(file.eof()) && !file.fail()){
         std::getline(file, func);
         if(func == "" || func.starts_with("#"))continue;
         text.setString(text.getString() + func + "\n");
@@ -106,6 +107,20 @@ void reload(){
         }
     }
     file.close();
+    for(auto& expr : expressionArgs){
+        if(expr == "" || expr.starts_with("#"))continue;
+        text.setString(text.getString() + expr + "\n");
+        if(expr.starts_with("y=")){
+            auto e = expr.substr(2);
+            Lepton::CompiledExpression expression =
+                Lepton::Parser::parse(e).optimize(constants).createCompiledExpression();
+            f.push_back(expression);
+        } else{
+            Lepton::CompiledExpression expression =
+                Lepton::Parser::parse(expr).optimize(constants).createCompiledExpression();
+            f2.push_back(expression);
+        }
+    }
 }
 
 void checkWatch(){
@@ -231,6 +246,7 @@ int main(int argc, char* argv[]){
 
         if(arg == "-h" || arg == "--help"){ printHelp(); exit(0); }
         else if(arg == "-f" || arg == "--input")                        take(inputFile);
+        else if(arg == "-e" || arg == "--expression"){ if(i + 1 < argc) expressionArgs.push_back(argv[++i]); }
         else if(arg == "-o" || arg == "--output")                       take(outputFile);
         else if(arg == "--font")                                        take(fontFile);
         else if(arg == "-W" || arg == "--width"){ if(i + 1 < argc)      wwidth = std::stoi(argv[++i]); }
@@ -417,6 +433,7 @@ void printHelp(){
         "Usage: FunctionProjector [options]\n"
         "\n"
         "  -f, --input <file>      Function definition file (default: function.txt)\n"
+        "  -e, --expression <expr> Plot a function directly (e.g. 'y=sin(x)', repeatable)\n"
         "  -o, --output <file>     Screenshot path (default: screen.png)\n"
         "      --font <file>       TTF font (default: font.ttf)\n"
         "  -W, --width <n>         Window width (default: 1000)\n"
