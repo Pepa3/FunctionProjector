@@ -12,8 +12,8 @@
 /*
 * TODO: show mouse intersections with curves
 * TODO: fix crash when zooming out too much => std::bad_alloc happens
-* TODO: screenshot mode
-* TODO: where to whow mouse coordinates?
+* TODO: screenshot cli argument
+* TODO: is there a better place to show mouse coordinates?
 * TODO: better --single function order
 */
 using clk = std::chrono::high_resolution_clock;
@@ -25,7 +25,7 @@ std::vector<Lepton::CompiledExpression> f;
 std::vector<Lepton::CompiledExpression> f2;
 std::map<std::string, double> constants = std::map<std::string, double>();
 std::vector<sf::VertexArray> curve;
-sf::VertexArray pts(sf::Lines, 8*8);
+sf::VertexArray pts(sf::Lines);
 sf::VertexArray mouseAxis(sf::Lines, 4);
 sf::VertexArray axis(sf::Lines, 4);
 const sf::Color curveColors[3] = {sf::Color::Green, sf::Color::Blue, sf::Color::Yellow};
@@ -50,7 +50,7 @@ bool                showText = true;
 bool                watch = false;
 fs::file_time_type  watchLastTime;
 bool                watchInit = false;
-std::optional<unsigned> singleFunc;
+std::optional<int> singleFunc;
 std::vector<std::string> expressionArgs;
 
 float   offsetX = 0.f, offsetY = 0.f;
@@ -83,12 +83,12 @@ std::string rewriteLog10(std::string src){
 void reload(){
     std::ifstream file;
     file.open(inputFile, std::ios::in);
-    std::string func;
     text.setString("");
 
     f.clear();
     f2.clear();
     while(!(file.eof()) && !file.fail()){
+        std::string func;
         std::getline(file, func);
         if(func == "" || func.starts_with("#"))continue;
 
@@ -123,17 +123,34 @@ void reload(){
     file.close();
     for(auto& expr : expressionArgs){
         if(expr == "" || expr.starts_with("#"))continue;
-        text.setString(text.getString() + expr + "\n");
+
+        std::string exprCopy = expr;
+        expr = rewriteLog10(expr);
+
         if(expr.starts_with("y=")){
             auto e = expr.substr(2);
             Lepton::CompiledExpression expression =
                 Lepton::Parser::parse(e).optimize(constants).createCompiledExpression();
+            try{
+                double& xv = expression.getVariableReference("x");
+            } catch(const std::exception&){
+                std::cerr << "Ignoring function '" << exprCopy << "'" << std::endl;
+                continue;
+            }
             f.push_back(expression);
         } else{
             Lepton::CompiledExpression expression =
                 Lepton::Parser::parse(expr).optimize(constants).createCompiledExpression();
+            try{
+                double& xv = expression.getVariableReference("x");
+                double& yv = expression.getVariableReference("y");
+            } catch(const std::exception&){
+                std::cerr << "Ignoring function '" << exprCopy << "'" << std::endl;
+                continue;
+            }
             f2.push_back(expression);
         }
+        text.setString(text.getString() + exprCopy + "\n");
     }
 }
 
@@ -414,7 +431,7 @@ int main(int argc, char* argv[]){
 
         if(showAxis)
             window.draw(axis, panStates);
-        if(singleFunc.has_value() && singleFunc.value() < curve.size()){
+        if(singleFunc.has_value() && singleFunc.value() < (int)curve.size()){
             window.draw(curve[singleFunc.value()], panStates);
         } else{
             for(auto& curv : curve){
