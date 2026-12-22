@@ -80,6 +80,34 @@ std::string rewriteLog10(std::string src){
     return src;
 }
 
+bool parseExpression(const std::string& raw){
+    std::string func = rewriteLog10(raw);
+    if(func.starts_with("y=")){
+        func = func.substr(2);
+        try{
+            Lepton::CompiledExpression expression =
+                Lepton::Parser::parse(func).optimize(constants).createCompiledExpression();
+            double& xv = expression.getVariableReference("x");
+            f.push_back(expression);
+        } catch(const std::exception&){
+            std::cerr << "Ignoring function '" << raw << "'" << std::endl;
+            return false;
+        }
+    } else{
+        try{
+            Lepton::CompiledExpression expression =
+                Lepton::Parser::parse(func).optimize(constants).createCompiledExpression();
+            double& xv = expression.getVariableReference("x");
+            double& yv = expression.getVariableReference("y");
+            f2.push_back(expression);
+        } catch(const std::exception&){
+            std::cerr << "Ignoring function '" << raw << "'" << std::endl;
+            return false;
+        }
+    }
+    return true;
+}
+
 void reload(){
     std::ifstream file;
     file.open(inputFile, std::ios::in);
@@ -91,66 +119,14 @@ void reload(){
         std::string func;
         std::getline(file, func);
         if(func == "" || func.starts_with("#"))continue;
-
-        std::string funcCopy = func;
-        func = rewriteLog10(func);
-
-        if(func.starts_with("y=")){
-            func = func.substr(2);
-            Lepton::CompiledExpression expression =
-                Lepton::Parser::parse(func).optimize(constants).createCompiledExpression();
-            try{
-                double& xv = expression.getVariableReference("x");
-            } catch(const std::exception&){
-                std::cerr << "Ignoring function '" << funcCopy << "'" << std::endl;
-                continue;
-            }
-            f.push_back(expression);
-        } else{
-            Lepton::CompiledExpression expression =
-                Lepton::Parser::parse(func).optimize(constants).createCompiledExpression();
-            try{
-                double& xv = expression.getVariableReference("x");
-                double& yv = expression.getVariableReference("y");
-            } catch(const std::exception&){
-                std::cerr << "Ignoring function '" << funcCopy << "'" << std::endl;
-                continue;
-            }
-            f2.push_back(expression);
-        }
-        text.setString(text.getString() + funcCopy + "\n");
+        if(parseExpression(func))
+            text.setString(text.getString() + func + "\n");
     }
     file.close();
     for(auto& expr : expressionArgs){
         if(expr == "" || expr.starts_with("#"))continue;
-
-        std::string exprCopy = expr;
-        expr = rewriteLog10(expr);
-
-        if(expr.starts_with("y=")){
-            auto e = expr.substr(2);
-            Lepton::CompiledExpression expression =
-                Lepton::Parser::parse(e).optimize(constants).createCompiledExpression();
-            try{
-                double& xv = expression.getVariableReference("x");
-            } catch(const std::exception&){
-                std::cerr << "Ignoring function '" << exprCopy << "'" << std::endl;
-                continue;
-            }
-            f.push_back(expression);
-        } else{
-            Lepton::CompiledExpression expression =
-                Lepton::Parser::parse(expr).optimize(constants).createCompiledExpression();
-            try{
-                double& xv = expression.getVariableReference("x");
-                double& yv = expression.getVariableReference("y");
-            } catch(const std::exception&){
-                std::cerr << "Ignoring function '" << exprCopy << "'" << std::endl;
-                continue;
-            }
-            f2.push_back(expression);
-        }
-        text.setString(text.getString() + exprCopy + "\n");
+        if(parseExpression(expr))
+            text.setString(text.getString() + expr + "\n");
     }
 }
 
