@@ -37,7 +37,7 @@ int resolution = 1500;//number of curve vertex points
 //larger values mean more zoomed out view
 float zoomY = 3.f;
 float zoomX = 6.f;
-int mx = 500, my = 300;
+float mx = 500, my = 300;
 
 std::string inputFile = "function.txt";
 std::string outputFile = "screen.png";
@@ -245,6 +245,11 @@ void redraw(){
     axis[1].position = sf::Vector2f((float) wwidth, ay);
     axis[2].position = sf::Vector2f(ax, 0);
     axis[3].position = sf::Vector2f(ax, (float) wheight);
+    std::stringstream str;
+    str.precision(4);
+    str << 0 + offsetX + (mx - wwidth / 2) / wwidth * zoomX * 2 << " "
+        << 0 + offsetY + (my - wheight / 2) / wheight * zoomY * -2;
+    mousePos.setString(str.str());
     mouseAxis[0].position.x = ax;
     mouseAxis[2].position.y = ay;
 }
@@ -365,24 +370,31 @@ int main(int argc, char* argv[]){
                     redraw();
                 }
             } else if(event.type == sf::Event::MouseMoved){
+                float mousePosCorrectionX = 0.f, mousePosCorrectionY = 0.f;
                 if(panning){
                     dragDX = (float)(event.mouseMove.x - panStartX);
                     dragDY = (float)(event.mouseMove.y - panStartY);
-                } else {
-                    float mx = (float) event.mouseMove.x, my = (float) event.mouseMove.y;
-                    mousePos.setPosition(mx + 10, my - 25);
-                    std::stringstream str;
-                    str.precision(3);
-                    str << offsetX + (mx - wwidth / 2) / wwidth * zoomX * 2 << " "
-                        << offsetY + (my - wheight / 2) / wheight * zoomY * -2;
-                    mousePos.setString(str.str());
-                    mouseAxis[0].position.y = my;
-                    mouseAxis[1].position.y = my;
-                    mouseAxis[1].position.x = mx;
-                    mouseAxis[2].position.x = mx;
-                    mouseAxis[3].position.x = mx;
-                    mouseAxis[3].position.y = my;
+                    float ax = wwidth / 2.f + dragDX - (wwidth / 2.f / zoomX) * panStartOffsetX;
+                    float ay = wheight / 2.f + dragDY + (wheight / 2.f / zoomY) * panStartOffsetY;
+                    mouseAxis[0].position.x = ax;
+                    mouseAxis[2].position.y = ay;
+                    mousePosCorrectionX = -dragDX * 2.f * zoomX / wwidth;
+                    mousePosCorrectionY = dragDY * 2.f * zoomY / wheight;
                 }
+                mx = (float) event.mouseMove.x;
+                my = (float) event.mouseMove.y;
+                mousePos.setPosition(mx + 10, my - 25);
+                std::stringstream str;
+                str.precision(4);
+                str << mousePosCorrectionX + offsetX + (mx - wwidth / 2) / wwidth * zoomX * 2 << " "
+                    << mousePosCorrectionY + offsetY + (my - wheight / 2) / wheight * zoomY * -2;
+                mousePos.setString(str.str());
+                mouseAxis[0].position.y = my;
+                mouseAxis[1].position.y = my;
+                mouseAxis[1].position.x = mx;
+                mouseAxis[2].position.x = mx;
+                mouseAxis[3].position.x = mx;
+                mouseAxis[3].position.y = my;
             } else if(event.type == sf::Event::Resized){
                 window.setView(sf::View(sf::FloatRect(0, 0, (float) event.size.width, (float) event.size.height)));
                 wwidth = event.size.width;
@@ -411,11 +423,11 @@ int main(int argc, char* argv[]){
         }
         if(showAxis){
             window.draw(pts, panStates);
-            window.draw(mouseAxis, panStates);
+            window.draw(mouseAxis);
         }
         if(showText){
             window.draw(text);
-            window.draw(mousePos, panStates);
+            window.draw(mousePos);
         }
         window.display();
 
