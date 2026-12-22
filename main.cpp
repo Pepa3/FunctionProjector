@@ -50,7 +50,7 @@ bool                showText = true;
 bool                watch = false;
 fs::file_time_type  watchLastTime;
 bool                watchInit = false;
-std::optional<int> singleFunc;
+std::optional<unsigned> singleFunc;
 std::vector<std::string> expressionArgs;
 
 float   offsetX = 0.f, offsetY = 0.f;
@@ -102,7 +102,7 @@ void reload(){
             try{
                 double& xv = expression.getVariableReference("x");
             } catch(const std::exception&){
-                std::cerr << "Ignoring function \"" << func << "\"" << std::endl;
+                std::cerr << "Ignoring function \"" << funcCopy << "\"" << std::endl;
                 continue;
             }
             f.push_back(expression);
@@ -113,7 +113,7 @@ void reload(){
                 double& xv = expression.getVariableReference("x");
                 double& yv = expression.getVariableReference("y");
             } catch(const std::exception&){
-                std::cerr << "Ignoring function \"" << func << "\"" << std::endl;
+                std::cerr << "Ignoring function \"" << funcCopy << "\"" << std::endl;
                 continue;
             }
             f2.push_back(expression);
@@ -175,7 +175,7 @@ void redraw(){
     for(auto& fun : f){
         curve.push_back(sf::VertexArray(sf::LineStrip, resolution));
         double& v1 = fun.getVariableReference("x");
-        for(size_t x = 0; x <= resolution; x++){
+        for(int x = 0; x <= resolution; x++){
             double norm = (double) x / resolution;      //   0..1
             double real = (norm - 0.5) * 2;             //  -1..1
             v1 = offsetX + real * zoomX;
@@ -242,9 +242,9 @@ void redraw(){
         appendY_Nth(i, ax, ay);
     }
     axis[0].position = sf::Vector2f(0, ay);
-    axis[1].position = sf::Vector2f(wwidth, ay);
+    axis[1].position = sf::Vector2f((float) wwidth, ay);
     axis[2].position = sf::Vector2f(ax, 0);
-    axis[3].position = sf::Vector2f(ax, wheight);
+    axis[3].position = sf::Vector2f(ax, (float) wheight);
     mouseAxis[0].position.x = ax;
     mouseAxis[2].position.y = ay;
 }
@@ -293,7 +293,7 @@ int main(int argc, char* argv[]){
 
     reload();
     if(benchMode){
-        long timeTaken = 0;
+        long long timeTaken = 0;
         for(int i = 0; i < benchFrames; i++){
             std::chrono::time_point t1 = clk::now();
             redraw();
@@ -384,7 +384,7 @@ int main(int argc, char* argv[]){
                     mouseAxis[3].position.y = my;
                 }
             } else if(event.type == sf::Event::Resized){
-                window.setView(sf::View(sf::FloatRect(0, 0, event.size.width, event.size.height)));
+                window.setView(sf::View(sf::FloatRect(0, 0, (float) event.size.width, (float) event.size.height)));
                 wwidth = event.size.width;
                 wheight = event.size.height;
                 redraw();
