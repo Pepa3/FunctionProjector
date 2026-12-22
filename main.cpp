@@ -4,6 +4,7 @@
 #include <iostream>
 #include <optional>
 #include <fstream>
+#include <sstream>
 #include <chrono>
 #include <math.h>
 #include <Lepton.h>
@@ -31,8 +32,8 @@ const sf::Color curveColors[3] = {sf::Color::Green, sf::Color::Blue, sf::Color::
 sf::Text text;
 sf::Text mousePos;
 
-float wwidth = 1000, wheight = 600;
-size_t resolution = 1500;//number of curve vertex points
+int wwidth = 1000, wheight = 600;
+int resolution = 1500;//number of curve vertex points
 //larger values mean more zoomed out view
 float zoomY = 3.f;
 float zoomX = 6.f;
@@ -90,21 +91,34 @@ void reload(){
     while(!(file.eof()) && !file.fail()){
         std::getline(file, func);
         if(func == "" || func.starts_with("#"))continue;
-        text.setString(text.getString() + func + "\n");
+
+        std::string funcCopy = func;
         func = rewriteLog10(func);
+
         if(func.starts_with("y=")){
             func = func.substr(2);
             Lepton::CompiledExpression expression =
                 Lepton::Parser::parse(func).optimize(constants).createCompiledExpression();
-            //double& xv = expression.getVariableReference("x");
+            try{
+                double& xv = expression.getVariableReference("x");
+            } catch(const std::exception&){
+                std::cerr << "Ignoring function \"" << func << "\"" << std::endl;
+                continue;
+            }
             f.push_back(expression);
         } else{
             Lepton::CompiledExpression expression =
                 Lepton::Parser::parse(func).optimize(constants).createCompiledExpression();
-            //double& xv = expression.getVariableReference("x");
-            //double& yv = expression.getVariableReference("y");
+            try{
+                double& xv = expression.getVariableReference("x");
+                double& yv = expression.getVariableReference("y");
+            } catch(const std::exception&){
+                std::cerr << "Ignoring function \"" << func << "\"" << std::endl;
+                continue;
+            }
             f2.push_back(expression);
         }
+        text.setString(text.getString() + funcCopy + "\n");
     }
     file.close();
     for(auto& expr : expressionArgs){
@@ -253,7 +267,7 @@ int main(int argc, char* argv[]){
         else if(arg == "-H" || arg == "--height"){ if(i + 1 < argc)     wheight = std::stoi(argv[++i]); }
         else if(arg == "-z" || arg == "--zoom-x"){ if(i + 1 < argc)     zoomX = std::stof(argv[++i]); }
         else if(arg == "-Z" || arg == "--zoom-y"){ if(i + 1 < argc)     zoomY = std::stof(argv[++i]); }
-        else if(arg == "-r" || arg == "--resolution"){ if(i + 1 < argc) resolution = std::stoul(argv[++i]); }
+        else if(arg == "-r" || arg == "--resolution"){ if(i + 1 < argc) resolution = std::stoi(argv[++i]); }
         else if(arg == "-b" || arg == "--bench")                        benchMode = true;
         else if(arg == "--frames"){ if(i + 1 < argc)                    benchFrames = std::stoi(argv[++i]); }
         else if(arg == "--no-axis")                                     showAxis = false;
@@ -276,9 +290,6 @@ int main(int argc, char* argv[]){
     text.setPosition(0,0);
     mousePos = sf::Text("", font, 20);
     mousePos.setFillColor(sf::Color::Red);
-    mousePos.setPosition(0, 0);
-    mouseAxis[0].position.x = wwidth / 2;
-    mouseAxis[2].position.y = wheight / 2;
 
     reload();
     if(benchMode){
@@ -296,12 +307,6 @@ int main(int argc, char* argv[]){
     }
     redraw();
 
-    float ax = wwidth / 2.f + (0.f - offsetX) * (wwidth / 2.f / zoomX);
-    float ay = wheight / 2.f - (0.f - offsetY) * (wheight / 2.f / zoomY);
-    axis[0] = sf::Vertex(sf::Vector2f(0, ay), sf::Color::White);
-    axis[1] = sf::Vertex(sf::Vector2f(wwidth, ay), sf::Color::White);
-    axis[2] = sf::Vertex(sf::Vector2f(ax, 0), sf::Color::White);
-    axis[3] = sf::Vertex(sf::Vector2f(ax, wheight), sf::Color::White);
     int screen = -1;
     size_t r;
     while(window.isOpen()){
